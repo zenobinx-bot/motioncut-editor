@@ -1,14 +1,93 @@
 <!DOCTYPE html>
-<html>
-<head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<html><head><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>MotionCut</title>
 <style>
-body{background:#0a0a0a;color:#e8c476;font-family:sans-serif;text-align:center;padding-top:40vh}
-</style>
-</head>
-<body>
-<h1>MotionCut</h1>
-<p>Golden glow test</p>
-</body>
-</html>
+*{box-sizing:border-box;font-family:sans-serif;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:#0a0a0a;color:#eee;height:100vh;display:flex;flex-direction:column}
+header{padding:14px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #222}
+header b{color:#e8c476;font-size:22px}
+button{background:#1c1c1c;color:#e8c476;border:1px solid #d4af37;padding:10px 14px;border-radius:20px}
+#stage{flex:1;display:flex;align-items:center;justify-content:center;background:#000;position:relative;overflow:hidden}
+video{max-width:100%;max-height:100%}
+#empty{color:#888;text-align:center;padding:20px}
+#overlay{position:absolute;color:#fff;font-size:28px;font-weight:bold;text-shadow:2px 2px 6px #000;pointer-events:none;text-align:center;width:90%}
+#controls{padding:12px;background:#111}
+.row{display:flex;gap:8px;overflow-x:auto;padding:6px 0}
+label{font-size:12px;color:#aaa}
+input[type=range]{width:100%;accent-color:#d4af37}
+input[type=text]{width:100%;padding:11px;border-radius:10px;border:1px solid #333;background:#1a1a1a;color:#fff}
+select{background:#1a1a1a;color:#fff;padding:10px;border-radius:10px;border:1px solid #333}
+</style></head><body>
+<header><b>MotionCut</b><button onclick="exportVideo()">Export</button></header>
+<div id="stage">
+<div id="empty">Tap Import<br>to pick a video</div>
+<video id="v" playsinline loop style="display:none"></video>
+<div id="overlay"></div>
+</div>
+<div id="controls">
+<div class="row">
+<button onclick="document.getElementById('file').click()">＋ Import</button>
+<button onclick="togglePlay()" id="playBtn">▶ Play</button>
+<button onclick="splitInfo()">✂ Split</button>
+<select onchange="setFilter(this.value)">
+<option value="none">No Filter</option>
+<option value="grayscale(1)">B/W</option>
+<option value="sepia(.8)">Sepia</option>
+<option value="saturate(1.8)">Vivid</option>
+<option value="contrast(1.3) brightness(1.1)">Bright</option>
+<option value="hue-rotate(90deg)">Hue</option>
+</select>
+<select onchange="v.playbackRate=parseFloat(this.value)">
+<option value="0.5">0.5x</option><option value="1" selected>1x</option>
+<option value="1.5">1.5x</option><option value="2">2x</option>
+</select>
+</div>
+<input type="file" id="file" accept="video/*" hidden>
+<label>Seek <span id="time">0:00 / 0:00</span></label>
+<input type="range" id="seek" min="0" max="100" value="0">
+<label>Trim Start</label>
+<input type="range" id="trimStart" min="0" max="100" value="0">
+<label>Trim End</label>
+<input type="range" id="trimEnd" min="0" max="100" value="100">
+<input type="text" placeholder="Add text on video..." oninput="overlay.textContent=this.value">
+<div id="msg" style="color:#e8c476;font-size:13px;padding-top:8px"></div>
+</div>
+<script>
+const v=document.getElementById('v'),file=document.getElementById('file'),
+seek=document.getElementById('seek'),ts=document.getElementById('trimStart'),
+te=document.getElementById('trimEnd'),overlay=document.getElementById('overlay'),
+msg=document.getElementById('msg'),playBtn=document.getElementById('playBtn');
+let url=null;
+file.onchange=()=>{if(!file.files[0])return;url=URL.createObjectURL(file.files[0]);
+v.src=url;v.style.display='block';document.getElementById('empty').style.display='none';
+msg.textContent=file.files[0].name;v.play();playBtn.textContent='⏸ Pause'};
+function togglePlay(){if(!v.src)return msg.textContent='Import a video first';
+if(v.paused){v.play();playBtn.textContent='⏸ Pause'}else{v.pause();playBtn.textContent='▶ Play'}}
+function fmt(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+v.ontimeupdate=()=>{if(!v.duration)return;
+let start=v.duration*ts.value/100,end=v.duration*te.value/100;
+if(v.currentTime<start)v.currentTime=start;
+if(v.currentTime>=end)v.currentTime=start;
+seek.value=v.currentTime/v.duration*100;
+document.getElementById('time').textContent=fmt(v.currentTime)+' / '+fmt(v.duration)};
+seek.oninput=()=>{if(v.duration)v.currentTime=v.duration*seek.value/100};
+function setFilter(f){v.style.filter=f}
+function splitInfo(){msg.textContent='Split point: '+fmt(v.currentTime)+' — trim Start/End to keep this part'}
+function exportVideo(){
+if(!v.src)return msg.textContent='Import a video first';
+msg.textContent='Exporting... keep video playing';
+const c=document.createElement('canvas');c.width=v.videoWidth||720;c.height=v.videoHeight||1280;
+const ctx=c.getContext('2d');const stream=c.captureStream(30);
+let rec;try{rec=new MediaRecorder(stream,{mimeType:'video/webm'})}catch(e){msg.textContent='Export not supported in this WebView';return}
+let chunks=[];rec.ondataavailable=e=>chunks.push(e.data);
+rec.onstop=()=>{const a=document.createElement('a');
+a.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));
+a.download='MotionCut.webm';a.click();msg.textContent='Export done ✅ Check Downloads'};
+let start=v.duration*ts.value/100,end=v.duration*te.value/100;
+v.currentTime=start;v.play();rec.start();
+(function draw(){ctx.filter=v.style.filter||'none';ctx.drawImage(v,0,0,c.width,c.height);
+ctx.filter='none';ctx.fillStyle='#fff';ctx.font='bold 48px sans-serif';ctx.textAlign='center';
+ctx.shadowColor='#000';ctx.shadowBlur=8;ctx.fillText(overlay.textContent,c.width/2,c.height-80);
+if(v.currentTime<end&&!v.paused)requestAnimationFrame(draw);else rec.stop()})();
+}
+</script></body></html>
